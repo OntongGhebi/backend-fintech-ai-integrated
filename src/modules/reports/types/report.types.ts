@@ -39,10 +39,30 @@ export interface PaginatedReportTransactions {
   meta: ReportPaginationMeta;
 }
 
+export interface ReportCategoryAccountFlow {
+  categoryId: string | null;
+  categoryName: string;
+  accountId: string;
+  accountName: string;
+  type: 'INCOME' | 'EXPENSE';
+  totalAmount: string;
+  transactionCount: number;
+}
+
+export interface ReportDailyFinancialTrendItem {
+  date: string;
+  income: string;
+  expense: string;
+  netCashFlow: string;
+  transactionCount: number;
+}
+
 export interface FinancialReport extends DashboardAggregation {
   reportType: FinancialReportType;
   startDate: string;
   endDate: string;
   generatedAt: Date;
+  dailyFinancialTrend?: ReportDailyFinancialTrendItem[];
+  categoryAccountFlows: ReportCategoryAccountFlow[];
   transactions: PaginatedReportTransactions;
 }

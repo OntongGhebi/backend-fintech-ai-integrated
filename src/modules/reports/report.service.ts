@@ -21,9 +21,19 @@ export class ReportService {
     userId: string,
     options: ReportQueryOptions = {},
   ): Promise<FinancialReport> {
-    const [reportData, transactions] = await Promise.all([
+    const includeDailyTrend = hasShortDateRange(options);
+    const [
+      reportData,
+      categoryAccountFlows,
+      transactions,
+      dailyFinancialTrend,
+    ] = await Promise.all([
       this.reportRepository.getFinancialReportData(userId, options),
+      this.reportRepository.getCategoryAccountFlows(userId, options),
       this.reportRepository.getPaginatedTransactions(userId, options),
+      includeDailyTrend
+        ? this.reportRepository.getDailyFinancialTrend(userId, options)
+        : Promise.resolve(undefined),
     ]);
 
     return {
@@ -42,7 +52,9 @@ export class ReportService {
       budgetPerformance: reportData.budgetPerformance,
       recurringPerformance: reportData.recurringPerformance,
       monthlyFinancialSummary: reportData.monthlyFinancialSummary,
+      ...(dailyFinancialTrend ? { dailyFinancialTrend } : {}),
       cashFlow: reportData.cashFlow,
+      categoryAccountFlows,
       transactions,
     };
   }
@@ -79,4 +91,15 @@ export class ReportService {
       limit: query.limit ?? REPORT_DEFAULT_LIMIT,
     };
   }
+}
+
+function hasShortDateRange(options: ReportQueryOptions): boolean {
+  if (!options.startDate || !options.endDate) {
+    return false;
+  }
+
+  const duration = options.endDate.getTime() - options.startDate.getTime();
+  const dayCount = Math.max(1, Math.ceil(duration / 86_400_000));
+
+  return duration >= 0 && dayCount <= 60;
 }

@@ -94,6 +94,8 @@ describe('ReportService', () => {
 
   let reportRepository: {
     getFinancialReportData: jest.Mock;
+    getCategoryAccountFlows: jest.Mock;
+    getDailyFinancialTrend: jest.Mock;
     getPaginatedTransactions: jest.Mock;
     getExportTransactions: jest.Mock;
   };
@@ -101,6 +103,8 @@ describe('ReportService', () => {
   beforeEach(() => {
     reportRepository = {
       getFinancialReportData: jest.fn(),
+      getCategoryAccountFlows: jest.fn().mockResolvedValue([]),
+      getDailyFinancialTrend: jest.fn().mockResolvedValue([]),
       getPaginatedTransactions: jest.fn(),
       getExportTransactions: jest.fn(),
     };
@@ -150,6 +154,7 @@ describe('ReportService', () => {
           endDate: new Date('2026-09-30T23:59:59.999Z'),
         },
       );
+      expect(reportRepository.getDailyFinancialTrend).not.toHaveBeenCalled();
 
       expect(result.reportType).toBe('FINANCIAL');
 
@@ -182,6 +187,48 @@ describe('ReportService', () => {
       );
 
       expect(result.cashFlow).toEqual(reportData.cashFlow);
+      expect(result.categoryAccountFlows).toEqual([]);
+    });
+
+    it('should include daily trend data for date ranges up to 60 days', async () => {
+      const reportData = createDashboardAggregationMock();
+      const startDate = new Date('2026-03-01T00:00:00+07:00');
+      const endDate = new Date('2026-04-29T23:59:59.999+07:00');
+      const dailyTrend = [
+        {
+          date: '2026-03-01',
+          income: '100',
+          expense: '25',
+          netCashFlow: '75',
+          transactionCount: 2,
+        },
+      ];
+      reportRepository.getFinancialReportData.mockResolvedValue(reportData);
+      reportRepository.getDailyFinancialTrend.mockResolvedValue(dailyTrend);
+
+      const result = await service.getFinancialReport('user-1', {
+        startDate,
+        endDate,
+      });
+
+      expect(reportRepository.getDailyFinancialTrend).toHaveBeenCalledWith(
+        'user-1',
+        { startDate, endDate },
+      );
+      expect(result.dailyFinancialTrend).toEqual(dailyTrend);
+    });
+
+    it('should omit daily trend data for ranges longer than 60 days', async () => {
+      const reportData = createDashboardAggregationMock();
+      reportRepository.getFinancialReportData.mockResolvedValue(reportData);
+
+      const result = await service.getFinancialReport('user-1', {
+        startDate: new Date('2026-03-01T00:00:00+07:00'),
+        endDate: new Date('2026-04-30T23:59:59.999+07:00'),
+      });
+
+      expect(reportRepository.getDailyFinancialTrend).not.toHaveBeenCalled();
+      expect(result).not.toHaveProperty('dailyFinancialTrend');
     });
 
     it('should forward empty options to the report repository', async () => {

@@ -79,9 +79,26 @@ export class FinancialReportDto {
 
   @ApiProperty({
     type: Object,
+    isArray: true,
+    required: false,
+    description:
+      'Daily income and expense totals for report ranges of up to 60 days.',
+  })
+  dailyFinancialTrend?: FinancialReport['dailyFinancialTrend'];
+
+  @ApiProperty({
+    type: Object,
     description: 'Cash flow analytics for the selected report period.',
   })
   cashFlow!: FinancialReport['cashFlow'];
+
+  @ApiProperty({
+    type: Object,
+    isArray: true,
+    description:
+      'Transaction amounts grouped by category, account, and transaction type.',
+  })
+  categoryAccountFlows!: FinancialReport['categoryAccountFlows'];
 
   @ApiProperty({
     type: Object,
@@ -104,7 +121,9 @@ export class FinancialReportDto {
     this.budgetPerformance = report.budgetPerformance;
     this.recurringPerformance = report.recurringPerformance;
     this.monthlyFinancialSummary = report.monthlyFinancialSummary;
+    this.dailyFinancialTrend = report.dailyFinancialTrend;
     this.cashFlow = report.cashFlow;
+    this.categoryAccountFlows = report.categoryAccountFlows;
     this.transactions = report.transactions;
   }
 }

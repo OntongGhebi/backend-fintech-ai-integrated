@@ -15,7 +15,10 @@ describe('ReportRepository', () => {
     transaction: {
       findMany: jest.Mock;
       count: jest.Mock;
+      groupBy: jest.Mock;
     };
+    category: { findMany: jest.Mock };
+    account: { findMany: jest.Mock };
   };
 
   beforeEach(() => {
@@ -27,7 +30,10 @@ describe('ReportRepository', () => {
       transaction: {
         findMany: jest.fn(),
         count: jest.fn(),
+        groupBy: jest.fn(),
       },
+      category: { findMany: jest.fn() },
+      account: { findMany: jest.fn() },
     };
 
     repository = new ReportRepository(
@@ -57,6 +63,151 @@ describe('ReportRepository', () => {
       );
 
       expect(result).toEqual(aggregation);
+    });
+  });
+
+  describe('getCategoryAccountFlows', () => {
+    it('should return actual category-to-account totals for the selected filters', async () => {
+      const startDate = new Date('2026-01-01T00:00:00.000Z');
+      const endDate = new Date('2026-01-31T23:59:59.999Z');
+      prisma.transaction.groupBy.mockResolvedValue([
+        {
+          categoryId: 'category-1',
+          accountId: 'account-1',
+          type: 'EXPENSE',
+          _sum: { amount: { toString: () => '150000' } },
+          _count: { _all: 2 },
+        },
+        {
+          categoryId: null,
+          accountId: 'account-2',
+          type: 'INCOME',
+          _sum: { amount: { toString: () => '500000' } },
+          _count: { _all: 1 },
+        },
+      ]);
+      prisma.category.findMany.mockResolvedValue([
+        { id: 'category-1', name: 'Makanan' },
+      ]);
+      prisma.account.findMany.mockResolvedValue([
+        { id: 'account-1', name: 'Tunai' },
+        { id: 'account-2', name: 'Bank' },
+      ]);
+
+      const result = await repository.getCategoryAccountFlows('user-1', {
+        startDate,
+        endDate,
+        type: 'EXPENSE',
+      });
+
+      expect(prisma.transaction.groupBy).toHaveBeenCalledWith({
+        by: ['categoryId', 'accountId', 'type'],
+        where: {
+          userId: 'user-1',
+          deletedAt: null,
+          status: 'ACTIVE',
+          currency: 'IDR',
+          type: 'EXPENSE',
+          transactionDate: { gte: startDate, lte: endDate },
+        },
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { _sum: { amount: 'desc' } },
+      });
+      expect(result).toEqual([
+        {
+          categoryId: 'category-1',
+          categoryName: 'Makanan',
+          accountId: 'account-1',
+          accountName: 'Tunai',
+          type: 'EXPENSE',
+          totalAmount: '150000',
+          transactionCount: 2,
+        },
+        {
+          categoryId: null,
+          categoryName: 'Tanpa kategori',
+          accountId: 'account-2',
+          accountName: 'Bank',
+          type: 'INCOME',
+          totalAmount: '500000',
+          transactionCount: 1,
+        },
+      ]);
+    });
+
+    it('should skip label lookups when there are no matching transactions', async () => {
+      prisma.transaction.groupBy.mockResolvedValue([]);
+
+      await expect(
+        repository.getCategoryAccountFlows('user-1'),
+      ).resolves.toEqual([]);
+      expect(prisma.category.findMany).not.toHaveBeenCalled();
+      expect(prisma.account.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getDailyFinancialTrend', () => {
+    it('should aggregate each Jakarta calendar day and preserve empty dates', async () => {
+      const startDate = new Date('2026-02-28T17:00:00.000Z');
+      const endDate = new Date('2026-03-03T16:59:59.999Z');
+      prisma.transaction.findMany.mockResolvedValue([
+        {
+          type: 'INCOME',
+          amount: '100.25',
+          transactionDate: new Date('2026-02-28T18:00:00.000Z'),
+        },
+        {
+          type: 'EXPENSE',
+          amount: '30',
+          transactionDate: new Date('2026-03-02T18:00:00.000Z'),
+        },
+      ]);
+
+      const result = await repository.getDailyFinancialTrend('user-1', {
+        startDate,
+        endDate,
+        type: undefined,
+      });
+
+      expect(prisma.transaction.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'user-1',
+          deletedAt: null,
+          status: 'ACTIVE',
+          currency: 'IDR',
+          type: { in: ['INCOME', 'EXPENSE'] },
+          transactionDate: { gte: startDate, lte: endDate },
+        },
+        select: {
+          type: true,
+          amount: true,
+          transactionDate: true,
+        },
+      });
+      expect(result).toEqual([
+        {
+          date: '2026-03-01',
+          income: '100.25',
+          expense: '0',
+          netCashFlow: '100.25',
+          transactionCount: 1,
+        },
+        {
+          date: '2026-03-02',
+          income: '0',
+          expense: '0',
+          netCashFlow: '0',
+          transactionCount: 0,
+        },
+        {
+          date: '2026-03-03',
+          income: '0',
+          expense: '30',
+          netCashFlow: '-30',
+          transactionCount: 1,
+        },
+      ]);
     });
   });
 
