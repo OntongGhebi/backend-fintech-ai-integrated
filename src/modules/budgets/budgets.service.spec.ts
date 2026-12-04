@@ -64,6 +64,9 @@ describe('BudgetsService', () => {
   };
 
   beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+
     budgetsRepository = {
       create: jest.fn(),
       createWithInitialAllocation: jest.fn(),
@@ -90,6 +93,10 @@ describe('BudgetsService', () => {
       budgetsRepository as unknown as BudgetsRepository,
       categoriesService as unknown as CategoriesService,
     );
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   describe('create', () => {
